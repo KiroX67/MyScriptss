@@ -145,3 +145,77 @@ closeBtn.BorderSizePixel = 0
 closeBtn.MouseButton1Click:Connect(function()
     gui:Destroy()
 end)
+    task.wait(0.3)
+    
+    local char = player.Character
+    if char then
+        local humanoid = char:FindFirstChildOfClass("Humanoid")
+        if humanoid then
+            humanoid:EquipTool(newGun)
+            log("Equipped via Humanoid ✓", G)
+        else
+            log("No Humanoid!", R)
+        end
+    else
+        log("No Character!", R)
+    end
+end)
+
+if not ok then
+    log("❌ ERROR: " .. tostring(err), R)
+end
+
+-- ========== ШАГ 4: Проверяем что получилось ==========
+log("", nil)
+log("=== STEP 4: Verify ===", Y)
+
+task.wait(0.5)
+
+local bp = player:FindFirstChild("Backpack")
+local char = player.Character
+
+if char then
+    local equipped = char:FindFirstChild("Gingerscope")
+    if equipped then
+        log("✅ Gingerscope EQUIPPED!", G)
+        local h = equipped:FindFirstChild("Handle")
+        if h then
+            log("Handle: " .. h.ClassName, C)
+            if h:IsA("Part") then
+                local m = h:FindFirstChildOfClass("SpecialMesh")
+                if m then
+                    log("MeshId: " .. tostring(m.MeshId), O)
+                    log("TextureId: " .. tostring(m.TextureId), O)
+                end
+            elseif h:IsA("MeshPart") then
+                log("MeshId: " .. tostring(h.MeshId), O)
+                log("TextureID: " .. tostring(h.TextureID), O)
+            end
+        end
+    else
+        log("Not equipped in character", O)
+    end
+end
+
+if bp then
+    for _, t in bp:GetChildren() do
+        log("Backpack: " .. t.Name .. " [" .. t.ClassName .. "]", C)
+    end
+end
+
+log("", nil)
+log("=== DONE! Lines: " .. count .. " ===", Y)
+
+-- Кнопка закрыть
+local closeBtn = Instance.new("TextButton")
+closeBtn.Parent = frame
+closeBtn.Position = UDim2.new(1, -25, 0, 3)
+closeBtn.Size = UDim2.new(0, 22, 0, 22)
+closeBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+closeBtn.TextColor3 = Color3.new(1, 1, 1)
+closeBtn.TextSize = 14
+closeBtn.Text = "X"
+closeBtn.BorderSizePixel = 0
+closeBtn.MouseButton1Click:Connect(function()
+    gui:Destroy()
+end)
