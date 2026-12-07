@@ -1,8 +1,7 @@
--- MM2 Weapon List - все ножи и пушки
+-- Tool Inspector - запусти в РАУНДЕ когда кто-то держит weapon
+local player = game.Players.LocalPlayer
+local ws = game:GetService("Workspace")
 local rs = game:GetService("ReplicatedStorage")
-local db = rs:FindFirstChild("Database")
-local syncModule = db:FindFirstChild("Sync")
-local sync = require(syncModule)
 
 local old = game.CoreGui:FindFirstChild("FinderGUI")
 if old then old:Destroy() end
@@ -31,7 +30,7 @@ title.BackgroundTransparency = 1
 title.TextColor3 = Color3.new(1, 1, 1)
 title.TextSize = 14
 title.Font = Enum.Font.GothamBold
-title.Text = "🔫 All Weapons"
+title.Text = "🔧 Tool Inspector"
 
 local scroll = Instance.new("ScrollingFrame")
 scroll.Parent = frame
@@ -64,97 +63,138 @@ local function addLine(text, color)
 end
 
 local Y = Color3.fromRGB(255, 200, 0)
-local G = Color3.fromRGB(100, 255, 100)
-local O = Color3.fromRGB(255, 180, 50)
 local C = Color3.fromRGB(0, 200, 255)
+local O = Color3.fromRGB(255, 180, 50)
 local R = Color3.fromRGB(255, 80, 80)
+local G = Color3.fromRGB(100, 255, 100)
 
--- Получаем Item таблицу
-local items = sync.Item
-local knifeCount = 0
-local gunCount = 0
+-- ========== Ищем все Tools в Workspace ==========
+addLine("=== TOOLS IN WORKSPACE ===", Y)
 
-if items then
-    addLine("=== KNIVES ===", G)
-    
-    for name, item in pairs(items) do
-        if type(item) == "table" then
-            local itemType = item.ItemType or item.itemType or ""
-            if itemType:lower() == "knife" then
-                knifeCount = knifeCount + 1
-                local rarity = item.Rarity or "Unknown"
-                local id = item.ItemID or "?"
-                addLine(name .. " [" .. rarity .. "] ID:" .. id, G)
-            end
-        end
+local tools = {}
+for _, d in ws:GetDescendants() do
+    if d:IsA("Tool") then
+        table.insert(tools, d)
     end
-    
+end
+
+addLine("Found: " .. #tools .. " tools", O)
+
+-- ========== Инspect'им каждый Tool ==========
+for _, tool in tools do
     addLine("", nil)
-    addLine("=== GUNS ===", O)
+    addLine(">>> TOOL: " .. tool.Name, G)
+    addLine("    Parent: " .. tool.Parent.Name, C)
+    addLine("    ClassName: " .. tool.ClassName, C)
     
-    for name, item in pairs(items) do
-        if type(item) == "table" then
-            local itemType = item.ItemType or item.itemType or ""
-            if itemType:lower() == "gun" then
-                gunCount = gunCount + 1
-                local rarity = item.Rarity or "Unknown"
-                local id = item.ItemID or "?"
-                addLine(name .. " [" .. rarity .. "] ID:" .. id, O)
-            end
+    -- Дети Tool
+    for _, child in tool:GetChildren() do
+        addLine("    ├── " .. child.Name .. " [" .. child.ClassName .. "]", C)
+        
+        -- Если MeshPart - покажем MeshId
+        if child:IsA("MeshPart") then
+            addLine("    │   MeshId: " .. tostring(child.MeshId), O)
+            addLine("    │   TextureID: " .. tostring(child.TextureID), O)
         end
-    end
-    
-    addLine("", nil)
-    addLine("=== TOTAL: " .. knifeCount .. " knives, " .. gunCount .. " guns ===", Y)
-    
-    -- Ищем ginger
-    addLine("", nil)
-    addLine("=== SEARCH 'ginger' ===", Y)
-    for name, item in pairs(items) do
-        if type(item) == "table" then
-            if name:lower():find("ginger") then
-                addLine("FOUND: " .. name, R)
-                for k, v in pairs(item) do
-                    if type(v) ~= "table" then
-                        addLine("  " .. k .. " = " .. tostring(v):sub(1,50), C)
-                    end
+        
+        -- Если Model - покажем детей
+        if child:IsA("Model") then
+            for _, sub in child:GetChildren() do
+                addLine("    │   └ " .. sub.Name .. " [" .. sub.ClassName .. "]", C)
+                if sub:IsA("MeshPart") then
+                    addLine("    │       MeshId: " .. tostring(sub.MeshId), O)
+                elseif sub:IsA("Part") then
+                    addLine("    │       Size: " .. tostring(sub.Size), C)
                 end
             end
         end
     end
     
-    -- Ищем scope
-    addLine("", nil)
-    addLine("=== SEARCH 'scope' ===", Y)
-    for name, item in pairs(items) do
-        if type(item) == "table" then
-            if name:lower():find("scope") then
-                addLine("FOUND: " .. name, R)
-                for k, v in pairs(item) do
-                    if type(v) ~= "table" then
-                        addLine("  " .. k .. " = " .. tostring(v):sub(1,50), C)
-                    end
-                end
+    -- Children в Handle
+    local handle = tool:FindFirstChild("Handle")
+    if handle then
+        addLine("    HANDLE: " .. handle.Name .. " [" .. handle.ClassName .. "]", O)
+        if handle:IsA("MeshPart") then
+            addLine("      MeshId: " .. tostring(handle.MeshId), O)
+            addLine("      TextureID: " .. tostring(handle.TextureID), O)
+        end
+        for _, sub in handle:GetChildren() do
+            addLine("      └ " .. sub.Name .. " [" .. sub.ClassName .. "]", C)
+            if sub:IsA("MeshPart") then
+                addLine("        MeshId: " .. tostring(sub.MeshId), O)
             end
         end
     end
     
-else
-    addLine("Sync.Item is nil!", R)
-    addLine("Trying alternatives...", Y)
-    
-    -- Попробуем другие пути
-    for key, val in pairs(sync) do
-        addLine(key .. " = " .. type(val), C)
-        if type(val) == "table" then
-            local subCount = 0
-            for _, _ in pairs(val) do
-                subCount = subCount + 1
+    -- Attributes
+    addLine("    ATTRIBUTES:", C)
+    for attrName, attrVal in pairs(tool:GetAttributes()) do
+        addLine("      " .. attrName .. " = " .. tostring(attrVal):sub(1,40), O)
+    end
+end
+
+-- ========== Ищем Tool в Backpack / Character ==========
+addLine("", nil)
+addLine("=== MY CHARACTER TOOLS ===", Y)
+
+local char = player.Character
+if char then
+    for _, d in char:GetDescendants() do
+        if d:IsA("Tool") then
+            addLine("EQUIPPED: " .. d.Name, G)
+            for _, child in d:GetChildren() do
+                addLine("  " .. child.Name .. " [" .. child.ClassName .. "]", C)
+                if child:IsA("MeshPart") then
+                    addLine("    MeshId: " .. tostring(child.MeshId), O)
+                end
             end
-            addLine("  (" .. subCount .. " entries)", O)
+            local h = d:FindFirstChild("Handle")
+            if h and h:IsA("MeshPart") then
+                addLine("  Handle.MeshId: " .. tostring(h.MeshId), O)
+            end
         end
     end
 end
+
+-- ========== Ищем в StarterGear ==========
+addLine("", nil)
+addLine("=== STARTER GEAR ===", Y)
+local sg = game:GetService("StarterGear")
+if sg then
+    for _, t in sg:GetChildren() do
+        addLine(t.Name .. " [" .. t.ClassName .. "]", G)
+        for _, child in t:GetChildren() do
+            addLine("  " .. child.Name .. " [" .. child.ClassName .. "]", C)
+        end
+    end
+end
+
+-- ========== Ищем MeshPart с MeshId 15666459505 (Gingerscope) ==========
+addLine("", nil)
+addLine("=== SEARCH MESHID 15666459505 ===", Y)
+
+local found = false
+local function searchMesh(parent)
+    for _, d in parent:GetDescendants() do
+        if d:IsA("MeshPart") then
+            if tostring(d.MeshId):find("15666459505") then
+                addLine("FOUND: " .. d.Name .. " in " .. d.Parent.Parent.Name, R)
+                found = true
+            end
+        end
+    end
+end
+
+searchMesh(ws)
+searchMesh(rs)
+
+if not found then
+    addLine("Not in workspace/RS (normal - only when equipped)", O)
+end
+
+-- ========== ИТОГО ==========
+addLine("", nil)
+addLine("=== DONE! Lines: " .. count .. " ===", Y)
 
 -- Кнопка закрыть
 local closeBtn = Instance.new("TextButton")
