@@ -1,7 +1,5 @@
--- Tool Inspector - запусти в РАУНДЕ когда кто-то держит weapon
-local player = game.Players.LocalPlayer
+-- Tool Deep Inspector - ItemData ModuleScript
 local ws = game:GetService("Workspace")
-local rs = game:GetService("ReplicatedStorage")
 
 local old = game.CoreGui:FindFirstChild("FinderGUI")
 if old then old:Destroy() end
@@ -14,7 +12,7 @@ local frame = Instance.new("Frame")
 frame.Parent = gui
 frame.BackgroundColor3 = Color3.fromRGB(15, 15, 25)
 frame.Position = UDim2.new(0.05, 0, 0.05, 0)
-frame.Size = UDim2.new(0, 400, 0, 550)
+frame.Size = UDim2.new(0, 420, 0, 550)
 frame.Active = true
 frame.Draggable = true
 frame.BorderSizePixel = 0
@@ -30,7 +28,7 @@ title.BackgroundTransparency = 1
 title.TextColor3 = Color3.new(1, 1, 1)
 title.TextSize = 14
 title.Font = Enum.Font.GothamBold
-title.Text = "🔧 Tool Inspector"
+title.Text = "🔬 Gun Tool Deep Scan"
 
 local scroll = Instance.new("ScrollingFrame")
 scroll.Parent = frame
@@ -68,131 +66,163 @@ local O = Color3.fromRGB(255, 180, 50)
 local R = Color3.fromRGB(255, 80, 80)
 local G = Color3.fromRGB(100, 255, 100)
 
--- ========== Ищем все Tools в Workspace ==========
-addLine("=== TOOLS IN WORKSPACE ===", Y)
+-- ========== Ищем Gun Tool ==========
+addLine("=== SEARCHING FOR GUN TOOL ===", Y)
 
-local tools = {}
+local gunTool = nil
 for _, d in ws:GetDescendants() do
-    if d:IsA("Tool") then
-        table.insert(tools, d)
+    if d:IsA("Tool") and d:FindFirstChild("IsGun") then
+        gunTool = d
+        break
     end
 end
 
-addLine("Found: " .. #tools .. " tools", O)
-
--- ========== Инspect'им каждый Tool ==========
-for _, tool in tools do
-    addLine("", nil)
-    addLine(">>> TOOL: " .. tool.Name, G)
-    addLine("    Parent: " .. tool.Parent.Name, C)
-    addLine("    ClassName: " .. tool.ClassName, C)
-    
-    -- Дети Tool
-    for _, child in tool:GetChildren() do
-        addLine("    ├── " .. child.Name .. " [" .. child.ClassName .. "]", C)
-        
-        -- Если MeshPart - покажем MeshId
-        if child:IsA("MeshPart") then
-            addLine("    │   MeshId: " .. tostring(child.MeshId), O)
-            addLine("    │   TextureID: " .. tostring(child.TextureID), O)
-        end
-        
-        -- Если Model - покажем детей
-        if child:IsA("Model") then
-            for _, sub in child:GetChildren() do
-                addLine("    │   └ " .. sub.Name .. " [" .. sub.ClassName .. "]", C)
-                if sub:IsA("MeshPart") then
-                    addLine("    │       MeshId: " .. tostring(sub.MeshId), O)
-                elseif sub:IsA("Part") then
-                    addLine("    │       Size: " .. tostring(sub.Size), C)
-                end
-            end
-        end
-    end
-    
-    -- Children в Handle
-    local handle = tool:FindFirstChild("Handle")
-    if handle then
-        addLine("    HANDLE: " .. handle.Name .. " [" .. handle.ClassName .. "]", O)
-        if handle:IsA("MeshPart") then
-            addLine("      MeshId: " .. tostring(handle.MeshId), O)
-            addLine("      TextureID: " .. tostring(handle.TextureID), O)
-        end
-        for _, sub in handle:GetChildren() do
-            addLine("      └ " .. sub.Name .. " [" .. sub.ClassName .. "]", C)
-            if sub:IsA("MeshPart") then
-                addLine("        MeshId: " .. tostring(sub.MeshId), O)
-            end
-        end
-    end
-    
-    -- Attributes
-    addLine("    ATTRIBUTES:", C)
-    for attrName, attrVal in pairs(tool:GetAttributes()) do
-        addLine("      " .. attrName .. " = " .. tostring(attrVal):sub(1,40), O)
-    end
-end
-
--- ========== Ищем Tool в Backpack / Character ==========
-addLine("", nil)
-addLine("=== MY CHARACTER TOOLS ===", Y)
-
-local char = player.Character
-if char then
-    for _, d in char:GetDescendants() do
+-- Проверяем attributes
+if not gunTool then
+    for _, d in ws:GetDescendants() do
         if d:IsA("Tool") then
-            addLine("EQUIPPED: " .. d.Name, G)
-            for _, child in d:GetChildren() do
-                addLine("  " .. child.Name .. " [" .. child.ClassName .. "]", C)
-                if child:IsA("MeshPart") then
-                    addLine("    MeshId: " .. tostring(child.MeshId), O)
-                end
+            local attrs = d:GetAttributes()
+            if attrs.IsGun then
+                gunTool = d
+                break
             end
+        end
+    end
+end
+
+if not gunTool then
+    -- Ищем по Handle MeshPart
+    for _, d in ws:GetDescendants() do
+        if d:IsA("Tool") then
             local h = d:FindFirstChild("Handle")
             if h and h:IsA("MeshPart") then
-                addLine("  Handle.MeshId: " .. tostring(h.MeshId), O)
+                gunTool = d
+                break
             end
         end
     end
 end
 
--- ========== Ищем в StarterGear ==========
-addLine("", nil)
-addLine("=== STARTER GEAR ===", Y)
-local sg = game:GetService("StarterGear")
-if sg then
-    for _, t in sg:GetChildren() do
-        addLine(t.Name .. " [" .. t.ClassName .. "]", G)
-        for _, child in t:GetChildren() do
-            addLine("  " .. child.Name .. " [" .. child.ClassName .. "]", C)
+if not gunTool then
+    addLine("NO GUN TOOL FOUND!", R)
+    addLine("Make sure a gun is on the map", O)
+else
+    addLine("FOUND: " .. gunTool.Name, G)
+    addLine("Parent: " .. gunTool.Parent.Name, C)
+    
+    -- ========== HANDLE ==========
+    addLine("", nil)
+    addLine("=== HANDLE ===", Y)
+    local handle = gunTool:FindFirstChild("Handle")
+    if handle then
+        addLine("ClassName: " .. handle.ClassName, C)
+        if handle:IsA("MeshPart") then
+            addLine("MeshId: " .. tostring(handle.MeshId), O)
+            addLine("TextureID: " .. tostring(handle.TextureID), O)
+            addLine("Color: " .. tostring(handle.Color), C)
+            addLine("Size: " .. tostring(handle.Size), C)
+            addLine("Transparency: " .. tostring(handle.Transparency), C)
+            addLine("Material: " .. tostring(handle.Material), C)
+            addLine("CFrame: " .. tostring(handle.CFrame), C)
+        end
+        if handle:IsA("Part") then
+            local mesh = handle:FindFirstChildOfClass("SpecialMesh")
+            if mesh then
+                addLine("MeshType: " .. tostring(mesh.MeshType), O)
+                addLine("MeshId: " .. tostring(mesh.MeshId), O)
+                addLine("TextureId: " .. tostring(mesh.TextureId), O)
+                addLine("Scale: " .. tostring(mesh.Scale), C)
+            end
         end
     end
-end
-
--- ========== Ищем MeshPart с MeshId 15666459505 (Gingerscope) ==========
-addLine("", nil)
-addLine("=== SEARCH MESHID 15666459505 ===", Y)
-
-local found = false
-local function searchMesh(parent)
-    for _, d in parent:GetDescendants() do
-        if d:IsA("MeshPart") then
-            if tostring(d.MeshId):find("15666459505") then
-                addLine("FOUND: " .. d.Name .. " in " .. d.Parent.Parent.Name, R)
-                found = true
+    
+    -- ========== ItemData ModuleScript ==========
+    addLine("", nil)
+    addLine("=== ItemData [ModuleScript] ===", Y)
+    local itemData = gunTool:FindFirstChild("ItemData")
+    if itemData and itemData:IsA("ModuleScript") then
+        addLine("Source length: " .. tostring(#itemData.Source or 0), C)
+        
+        -- Пытаемся require
+        local ok, data = pcall(function()
+            return require(itemData)
+        end)
+        
+        if ok then
+            addLine("Require OK! Type: " .. type(data), G)
+            
+            if type(data) == "table" then
+                for k, v in pairs(data) do
+                    if type(v) == "table" then
+                        addLine(k .. " = [table]", C)
+                        for k2, v2 in pairs(v) do
+                            addLine("  " .. tostring(k2) .. " = " .. tostring(v2):sub(1,50), O)
+                        end
+                    else
+                        addLine(k .. " = " .. tostring(v):sub(1,60), O)
+                    end
+                end
+            else
+                addLine("Value: " .. tostring(data), O)
+            end
+        else
+            addLine("Require FAILED: " .. tostring(data), R)
+        end
+    else
+        addLine("ItemData not found or not ModuleScript", R)
+    end
+    
+    -- ========== ALL Attributes ==========
+    addLine("", nil)
+    addLine("=== ALL ATTRIBUTES ===", Y)
+    for attrName, attrVal in pairs(gunTool:GetAttributes()) do
+        addLine(attrName .. " = " .. tostring(attrVal):sub(1,60), O)
+    end
+    
+    -- ========== ALL Children ==========
+    addLine("", nil)
+    addLine("=== ALL CHILDREN (deep) ===", Y)
+    for _, child in gunTool:GetDescendants() do
+        local depth = 0
+        local p = child.Parent
+        while p and p ~= gunTool do
+            depth = depth + 1
+            p = p.Parent
+        end
+        local indent = string.rep("  ", depth)
+        addLine(indent .. child.Name .. " [" .. child.ClassName .. "]", C)
+        
+        if child:IsA("MeshPart") then
+            addLine(indent .. "  MeshId: " .. tostring(child.MeshId), O)
+            addLine(indent .. "  TextureID: " .. tostring(child.TextureID), O)
+        end
+        if child:IsA("SpecialMesh") then
+            addLine(indent .. "  MeshId: " .. tostring(child.MeshId), O)
+            addLine(indent .. "  TextureId: " .. tostring(child.TextureId), O)
+        end
+        if child:IsA("Animation") then
+            addLine(indent .. "  AnimationId: " .. tostring(child.AnimationId), O)
+        end
+        if child:IsA("Sound") then
+            addLine(indent .. "  SoundId: " .. tostring(child.SoundId), O)
+        end
+    end
+    
+    -- ========== Animations folder ==========
+    addLine("", nil)
+    addLine("=== ANIMATIONS ===", Y)
+    local anims = gunTool:FindFirstChild("Animations")
+    if anims then
+        for _, anim in anims:GetChildren() do
+            addLine(anim.Name .. " [" .. anim.ClassName .. "]", C)
+            if anim:IsA("Animation") then
+                addLine("  AnimationId: " .. tostring(anim.AnimationId), O)
             end
         end
     end
 end
 
-searchMesh(ws)
-searchMesh(rs)
-
-if not found then
-    addLine("Not in workspace/RS (normal - only when equipped)", O)
-end
-
--- ========== ИТОГО ==========
+-- ========== DONE ==========
 addLine("", nil)
 addLine("=== DONE! Lines: " .. count .. " ===", Y)
 
