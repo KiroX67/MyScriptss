@@ -81,6 +81,96 @@ local R = Color3.fromRGB(255, 80, 80)
 local G = Color3.fromRGB(100, 255, 100)
 local W = Color3.fromRGB(255, 255, 255)
 
+-- ========== COPY SYSTEM ==========
+local textBuffer = ""
+
+-- Заменяем log на версию которая тоже пишет в buffer
+local rawLog = log
+log = function(text, color)
+    textBuffer = textBuffer .. text .. "\n"
+    rawLog(text, color)
+end
+
+-- Фрейм для текста + кнопки
+local copyFrame = Instance.new("Frame")
+copyFrame.Parent = frame
+copyFrame.Position = UDim2.new(0, 0, 1, 0)
+copyFrame.Size = UDim2.new(1, 0, 0, 50)
+copyFrame.BackgroundTransparency = 1
+
+-- Кнопка Copy
+local copyBtn = Instance.new("TextButton")
+copyBtn.Parent = copyFrame
+copyBtn.Position = UDim2.new(0.02, 0, 0.1, 0)
+copyBtn.Size = UDim2.new(0.3, 0, 0, 30)
+copyBtn.BackgroundColor3 = Color3.fromRGB(40, 120, 40)
+copyBtn.TextColor3 = Color3.new(1, 1, 1)
+copyBtn.TextSize = 13
+copyBtn.Font = Enum.Font.GothamBold
+copyBtn.Text = "📋 Copy All"
+copyBtn.BorderSizePixel = 0
+
+local copyCorner = Instance.new("UICorner")
+copyCorner.CornerRadius = UDim.new(0, 6)
+copyCorner.Parent = copyBtn
+
+-- Кнопка Save to file
+local saveBtn = Instance.new("TextButton")
+saveBtn.Parent = copyFrame
+saveBtn.Position = UDim2.new(0.35, 0, 0.1, 0)
+saveBtn.Size = UDim2.new(0.3, 0, 0, 30)
+saveBtn.BackgroundColor3 = Color3.fromRGB(40, 80, 160)
+saveBtn.TextColor3 = Color3.new(1, 1, 1)
+saveBtn.TextSize = 13
+saveBtn.Font = Enum.Font.GothamBold
+saveBtn.Text = "💾 Save File"
+saveBtn.BorderSizePixel = 0
+
+local saveCorner = Instance.new("UICorner")
+saveCorner.CornerRadius = UDim.new(0, 6)
+saveCorner.Parent = saveBtn
+
+-- Статус
+local copyStatus = Instance.new("TextLabel")
+copyStatus.Parent = copyFrame
+copyStatus.Position = UDim2.new(0.68, 0, 0.1, 0)
+copyStatus.Size = UDim2.new(0.3, 0, 0, 30)
+copyStatus.BackgroundTransparency = 1
+copyStatus.TextColor3 = Color3.fromRGB(100, 255, 100)
+copyStatus.TextSize = 11
+copyStatus.Font = Enum.Font.Code
+copyStatus.Text = ""
+copyStatus.TextXAlignment = Enum.TextXAlignment.Left
+
+-- Copy logic
+copyBtn.MouseButton1Click:Connect(function()
+    pcall(function()
+        if setclipboard then
+            setclipboard(textBuffer)
+            copyStatus.Text = "✓ Copied!"
+        elseif tocIpc then
+            tocIpc:set_clipboard(textBuffer)
+            copyStatus.Text = "✓ Copied!"
+        else
+            copyStatus.Text = "✗ No clipboard func"
+        end
+    end)
+    task.delay(3, function() copyStatus.Text = "" end)
+end)
+
+-- Save to file logic
+saveBtn.MouseButton1Click:Connect(function()
+    pcall(function()
+        if writefile then
+            writefile("mm2_scan.txt", textBuffer)
+            copyStatus.Text = "✓ Saved mm2_scan.txt"
+        else
+            copyStatus.Text = "✗ No writefile"
+        end
+    end)
+    task.delay(3, function() copyStatus.Text = "" end)
+end)
+
 -- ========== 1: Декомпилируем ItemModule ==========
 log("=== 1: ItemModule decompile ===", Y)
 
