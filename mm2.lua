@@ -1,6 +1,4 @@
--- MM2 Deep Finder v2
--- Ищет оружие везде: workspace, Resources, Database, Insight
-
+-- MM2 Deep Finder v3 (с защитой от ошибок)
 local player = game.Players.LocalPlayer
 local rs = game:GetService("ReplicatedStorage")
 local ws = game:GetService("Workspace")
@@ -15,8 +13,8 @@ gui.Parent = game.CoreGui
 local frame = Instance.new("Frame")
 frame.Parent = gui
 frame.BackgroundColor3 = Color3.fromRGB(15, 15, 25)
-frame.Position = UDim2.new(0.05, 0, 0.1, 0)
-frame.Size = UDim2.new(0, 350, 0, 500)
+frame.Position = UDim2.new(0.05, 0, 0.05, 0)
+frame.Size = UDim2.new(0, 380, 0, 550)
 frame.Active = true
 frame.Draggable = true
 frame.BorderSizePixel = 0
@@ -32,7 +30,7 @@ title.BackgroundTransparency = 1
 title.TextColor3 = Color3.new(1, 1, 1)
 title.TextSize = 14
 title.Font = Enum.Font.GothamBold
-title.Text = "🔍 Deep Finder v2"
+title.Text = "🔍 Deep Finder v3"
 
 local scroll = Instance.new("ScrollingFrame")
 scroll.Parent = frame
@@ -47,7 +45,7 @@ scroll.ScrollBarThickness = 4
 local layout = Instance.new("UIListLayout")
 layout.Parent = scroll
 layout.SortOrder = Enum.SortOrder.LayoutOrder
-layout.Padding = UDim.new(0, 2)
+layout.Padding = UDim.new(0, 1)
 
 local count = 0
 local function addLine(text, color)
@@ -55,7 +53,7 @@ local function addLine(text, color)
     label.Parent = scroll
     label.Size = UDim2.new(1, 0, 0, 16)
     label.BackgroundTransparency = 1
-    label.TextColor3 = color
+    label.TextColor3 = color or Color3.new(1,1,1)
     label.TextSize = 10
     label.Font = Enum.Font.Code
     label.Text = text
@@ -64,139 +62,150 @@ local function addLine(text, color)
     count = count + 1
 end
 
-local YELLOW = Color3.fromRGB(255, 200, 0)
-local GREEN = Color3.fromRGB(100, 255, 100)
-local CYAN = Color3.fromRGB(0, 200, 255)
-local ORANGE = Color3.fromRGB(255, 180, 50)
+local Y = Color3.fromRGB(255, 200, 0)
+local G = Color3.fromRGB(100, 255, 100)
+local C = Color3.fromRGB(0, 200, 255)
+local O = Color3.fromRGB(255, 180, 50)
+local R = Color3.fromRGB(255, 80, 80)
 
 -- ========== 1. WORKSPACE ==========
-addLine("═══ WORKSPACE (Tools/Models) ═══", YELLOW)
-for _, d in ws:GetDescendants() do
-    if d:IsA("Tool") then
-        addLine("🔫 TOOL: " .. d.Name .. " → " .. d:GetParent().Name, GREEN)
-    end
-end
-
--- Ищем Model в workspace с ключевыми словами
-for _, d in ws:GetDescendants() do
-    if d:IsA("Model") then
-        local n = d.Name:lower()
-        if n:find("knife") or n:find("scope") or n:find("gun") or 
-           n:find("rifle") or n:find("revolver") or n:find("ginger") or
-           n:find("weapon") or n:find("pistol") or n:find("shotgun") then
-            addLine("📦 MODEL: " .. d.Name .. " → " .. d:GetParent().Name, ORANGE)
+addLine("=== WORKSPACE ===", Y)
+local ok, err = pcall(function()
+    local found = 0
+    for _, d in ws:GetDescendants() do
+        if d:IsA("Tool") then
+            addLine("TOOL: " .. d.Name .. " in " .. d.Parent.Name, G)
+            found = found + 1
+            if found > 20 then break end
         end
     end
+    if found == 0 then
+        addLine("  (no tools in workspace)", R)
+    end
+end)
+if not ok then addLine("  ERROR: " .. tostring(err), R) end
+
+-- ========== 2. REPLICATEDSTORAGE - все папки ==========
+addLine("", nil)
+addLine("=== RS FOLDERS ===", Y)
+for _, child in rs:GetChildren() do
+    addLine("  " .. child.Name .. " [" .. child.ClassName .. "]", C)
 end
 
--- ========== 2. RESOURCES ==========
-addLine("", Color3.new(1,1,1))
-addLine("═══ REPLICATEDSTORAGE → Resources ═══", YELLOW)
-
-local resources = rs:FindFirstChild("Resources")
-if resources then
-    for _, child in resources:GetChildren() do
-        addLine("📁 " .. child.Name .. " [" .. child.ClassName .. "]", CYAN)
-    end
-    -- Ищем Tool/Model внутри
-    for _, d in resources:GetDescendants() do
-        if d:IsA("Tool") or (d:IsA("Model") and d.Name:lower():find("knife")) then
-            addLine("  → " .. d.Name .. " [" .. d.ClassName .. "]", GREEN)
+-- ========== 3. RESOURCES ==========
+addLine("", nil)
+addLine("=== Resources folder ===", Y)
+ok, err = pcall(function()
+    local res = rs:FindFirstChild("Resources")
+    if res then
+        for _, child in res:GetChildren() do
+            addLine("  " .. child.Name .. " [" .. child.ClassName .. "]", C)
         end
+    else
+        addLine("  NOT FOUND", R)
     end
-end
+end)
+if not ok then addLine("  ERR: " .. tostring(err), R) end
 
--- ========== 3. DATABASE ==========
-addLine("", Color3.new(1,1,1))
-addLine("═══ REPLICATEDSTORAGE → Database ═══", YELLOW)
-
-local db = rs:FindFirstChild("Database")
-if db then
-    for _, child in db:GetChildren() do
-        addLine("📁 " .. child.Name .. " [" .. child.ClassName .. "]", CYAN)
-        if child:IsA("Folder") then
-            for _, sub in child:GetChildren() do
-                addLine("  └ " .. sub.Name .. " [" .. sub.ClassName .. "]", CYAN)
+-- ========== 4. DATABASE ==========
+addLine("", nil)
+addLine("=== Database folder ===", Y)
+ok, err = pcall(function()
+    local db = rs:FindFirstChild("Database")
+    if db then
+        for _, child in db:GetChildren() do
+            addLine("  " .. child.Name .. " [" .. child.ClassName .. "]", C)
+            local sub = child:GetChildren()
+            for i = 1, math.min(#sub, 5) do
+                addLine("    - " .. sub[i].Name .. " [" .. sub[i].ClassName .. "]", C)
+            end
+            if #sub > 5 then
+                addLine("    ... and " .. (#sub - 5) .. " more", R)
             end
         end
+    else
+        addLine("  NOT FOUND", R)
     end
-end
+end)
+if not ok then addLine("  ERR: " .. tostring(err), R) end
 
--- ========== 4. INSIGHT ==========
-addLine("", Color3.new(1,1,1))
-addLine("═══ REPLICATEDSTORAGE → Insight ═══", YELLOW)
+-- ========== 5. INSIGHT ==========
+addLine("", nil)
+addLine("=== Insight folder ===", Y)
+ok, err = pcall(function()
+    local ins = rs:FindFirstChild("Insight")
+    if ins then
+        for _, child in ins:GetChildren() do
+            addLine("  " .. child.Name .. " [" .. child.ClassName .. "]", C)
+        end
+    else
+        addLine("  NOT FOUND", R)
+    end
+end)
+if not ok then addLine("  ERR: " .. tostring(err), R) end
 
-local insight = rs:FindFirstChild("Insight")
-if insight then
-    for _, child in insight:GetChildren() do
-        addLine("📁 " .. child.Name .. " [" .. child.ClassName .. "]", CYAN)
-        if child:IsA("Folder") then
-            for _, sub in child:GetChildren() do
-                addLine("  └ " .. sub.Name .. " [" .. sub.ClassName .. "]", CYAN)
-            end
+-- ========== 6. ПОИСК GINGER ==========
+addLine("", nil)
+addLine("=== SEARCH 'ginger' ===", Y)
+ok, err = pcall(function()
+    local found = 0
+    for _, d in rs:GetDescendants() do
+        if d.Name:lower():find("ginger") then
+            addLine("  RS: " .. d.Name .. " [" .. d.ClassName .. "]", O)
+            found = found + 1
         end
     end
-end
-
--- ========== 5. PLAYER BACKPACK ==========
-addLine("", Color3.new(1,1,1))
-addLine("═══ MY BACKPACK ═══", YELLOW)
-
-local bp = player:FindFirstChild("Backpack")
-if bp then
-    for _, t in bp:GetChildren() do
-        addLine("🎒 " .. t.Name .. " [" .. t.ClassName .. "]", GREEN)
-    end
-end
-
--- ========== 6. STARTER GEAR ==========
-addLine("", Color3.new(1,1,1))
-addLine("═══ STARTER GEAR ═══", YELLOW)
-
-local sg = game:GetService("StarterGear")
-if sg then
-    for _, t in sg:GetChildren() do
-        addLine("⚙️ " .. t.Name .. " [" .. t.ClassName .. "]", GREEN)
-    end
-end
-
--- ========== 7. Ищем всё что содержит "ginger" ==========
-addLine("", Color3.new(1,1,1))
-addLine("═══ ПОИСК 'ginger' ВЕЗДЕ ═══", YELLOW)
-
-local function searchGinger(parent, label)
-    for _, d in parent:GetDescendants() do
-        local n = d.Name:lower()
-        if n:find("ginger") then
-            addLine("🔎 " .. d.Name .. " [" .. d.ClassName .. "] → " .. label, ORANGE)
+    for _, d in ws:GetDescendants() do
+        if d.Name:lower():find("ginger") then
+            addLine("  WS: " .. d.Name .. " [" .. d.ClassName .. "]", O)
+            found = found + 1
         end
     end
-end
+    if found == 0 then addLine("  nothing found", R) end
+end)
+if not ok then addLine("  ERR: " .. tostring(err), R) end
 
-searchGinger(rs, "ReplicatedStorage")
-searchGinger(ws, "Workspace")
-
--- ========== 8. Ищем "scope" ==========
-addLine("", Color3.new(1,1,1))
-addLine("═══ ПОИСК 'scope' ВЕЗДЕ ═══", YELLOW)
-
-local function searchScope(parent, label)
-    for _, d in parent:GetDescendants() do
-        local n = d.Name:lower()
-        if n:find("scope") then
-            addLine("🔎 " .. d.Name .. " [" .. d.ClassName .. "] → " .. label, ORANGE)
+-- ========== 7. ПОИСК SCOPE ==========
+addLine("", nil)
+addLine("=== SEARCH 'scope' ===", Y)
+ok, err = pcall(function()
+    local found = 0
+    for _, d in rs:GetDescendants() do
+        if d.Name:lower():find("scope") then
+            addLine("  RS: " .. d.Name .. " [" .. d.ClassName .. "]", O)
+            found = found + 1
         end
     end
-end
+    for _, d in ws:GetDescendants() do
+        if d.Name:lower():find("scope") then
+            addLine("  WS: " .. d.Name .. " [" .. d.ClassName .. "]", O)
+            found = found + 1
+        end
+    end
+    if found == 0 then addLine("  nothing found", R) end
+end)
+if not ok then addLine("  ERR: " .. tostring(err), R) end
 
-searchScope(rs, "ReplicatedStorage")
-searchScope(ws, "Workspace")
+-- ========== 8. MY BACKPACK ==========
+addLine("", nil)
+addLine("=== MY BACKPACK ===", Y)
+ok, err = pcall(function()
+    local bp = player:FindFirstChild("Backpack")
+    if bp then
+        for _, t in bp:GetChildren() do
+            addLine("  " .. t.Name .. " [" .. t.ClassName .. "]", G)
+        end
+    else
+        addLine("  no backpack", R)
+    end
+end)
+if not ok then addLine("  ERR: " .. tostring(err), R) end
 
 -- ========== ИТОГО ==========
-addLine("", Color3.new(1,1,1))
-addLine("═══ ГОТОВО! Строк: " .. count .. " ═══", YELLOW)
+addLine("", nil)
+addLine("=== DONE! Lines: " .. count .. " ===", Y)
 
--- Кнопка закрытия
+-- Кнопка закрыть
 local closeBtn = Instance.new("TextButton")
 closeBtn.Parent = frame
 closeBtn.Position = UDim2.new(1, -25, 0, 3)
@@ -204,13 +213,8 @@ closeBtn.Size = UDim2.new(0, 22, 0, 22)
 closeBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
 closeBtn.TextColor3 = Color3.new(1, 1, 1)
 closeBtn.TextSize = 14
-closeBtn.Text = "✕"
+closeBtn.Text = "X"
 closeBtn.BorderSizePixel = 0
-
-local cc = Instance.new("UICorner")
-cc.CornerRadius = UDim.new(0, 4)
-cc.Parent = closeBtn
-
 closeBtn.MouseButton1Click:Connect(function()
     gui:Destroy()
 end)
