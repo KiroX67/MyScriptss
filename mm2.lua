@@ -1,4 +1,4 @@
--- MM2 Database Explorer v2 (полный)
+-- MM2 Weapon Finder v3
 local rs = game:GetService("ReplicatedStorage")
 local player = game.Players.LocalPlayer
 
@@ -29,7 +29,7 @@ title.BackgroundTransparency = 1
 title.TextColor3 = Color3.new(1, 1, 1)
 title.TextSize = 14
 title.Font = Enum.Font.GothamBold
-title.Text = "🗄️ Database Explorer v2"
+title.Text = "⚔️ Weapon Finder"
 
 local scroll = Instance.new("ScrollingFrame")
 scroll.Parent = frame
@@ -68,227 +68,83 @@ local R = Color3.fromRGB(255, 80, 80)
 local W = Color3.new(1,1,1)
 local G = Color3.fromRGB(100, 255, 100)
 
--- Функция: безопасный require
 local function safeRequire(mod)
-    local ok, result = pcall(function()
-        return require(mod)
-    end)
+    local ok, result = pcall(function() return require(mod) end)
     if ok then return result end
     return nil, result
 end
 
--- Функция: рекурсивный дамп таблицы (с лимитом глубины)
-local function dumpTable(tbl, prefix, depth, maxDepth, maxLines)
-    if depth > maxDepth then
-        addLine(prefix .. "... [max depth]", R)
-        return
-    end
-    local lines = 0
+-- Рекурсивный поиск по таблице на Weapon/Knife/Gun
+local function searchTable(tbl, path, depth, maxDepth, keywords)
+    if depth > maxDepth then return end
     for k, v in pairs(tbl) do
-        if lines >= maxLines then
-            addLine(prefix .. "... [" .. maxLines .. " lines limit]", R)
-            break
-        end
-        local indent = string.rep("  ", depth)
-        local valType = type(v)
-        if valType == "table" then
-            addLine(indent .. tostring(k) .. " = [table]", C)
-            dumpTable(v, prefix, depth + 1, maxDepth, maxLines - lines)
-            lines = lines + 1
-        elseif valType == "string" then
-            addLine(indent .. tostring(k) .. " = \"" .. v:sub(1, 60) .. "\"", W)
-        elseif valType == "number" then
-            addLine(indent .. tostring(k) .. " = " .. tostring(v), W)
-        elseif valType == "boolean" then
-            addLine(indent .. tostring(k) .. " = " .. tostring(v), W)
-        elseif valType == "function" then
-            addLine(indent .. tostring(k) .. " = [function]", O)
-        elseif valType == "Instance" or valType == "userdata" then
-            local className = "?"
-            pcall(function()
-                className = v.ClassName or tostring(v)
-            end)
-            local instName = "?"
-            pcall(function()
-                instName = v.Name or "?"
-            end)
-            addLine(indent .. tostring(k) .. " = [" .. className .. ":" .. instName .. "]", G)
-        else
-            addLine(indent .. tostring(k) .. " = " .. tostring(v):sub(1, 60), W)
-        end
-        lines = lines + 1
-    end
-end
-
--- ========== 1. DATABASE - СТРУКТУРА ==========
-addLine("=== DATABASE STRUCTURE ===", Y)
-
-local db = rs:FindFirstChild("Database")
-if not db then
-    addLine("  Database NOT FOUND in ReplicatedStorage!", R)
-    addLine("", nil)
-    -- Попробуем найти в других местах
-    for _, child in rs:GetChildren() do
-        if child.Name:lower():find("data") or child.Name:lower():find("db") then
-            addLine("  Found alt: " .. child.Name .. " [" .. child.ClassName .. "]", O)
-        end
-    end
-else
-    for _, child in db:GetChildren() do
-        addLine("📁 " .. child.Name .. " [" .. child.ClassName .. "]", C)
-        for _, sub in child:GetChildren() do
-            addLine("   - " .. sub.Name .. " [" .. sub.ClassName .. "]", C)
-        end
-    end
-end
-
--- ========== 2. REQUIRE КАЖДЫЙ MODULESCRIPT ==========
-addLine("", nil)
-addLine("=== REQUIRE ALL MODULES ===", Y)
-
-if db then
-    for _, child in db:GetChildren() do
-        if child:IsA("ModuleScript") then
-            addLine("", nil)
-            addLine("📦 REQUIRING: " .. child.Name, O)
-            
-            local data, err = safeRequire(child)
-            if data then
-                addLine("  type: " .. type(data), G)
-                if type(data) == "table" then
-                    -- Сколько ключей?
-                    local keyCount = 0
-                    for _ in pairs(data) do keyCount = keyCount + 1 end
-                    addLine("  keys: " .. keyCount, C)
-                    
-                    -- Дамп с ограничением
-                    dumpTable(data, "", 1, 4, 50)
-                else
-                    addLine("  value: " .. tostring(data):sub(1, 80), W)
-                end
-            else
-                addLine("  ERROR: " .. tostring(err):sub(1, 80), R)
-            end
-        end
-    end
-end
-
--- ========== 3. RECURSIVE SEARCH: weapons/guns/knives ==========
-addLine("", nil)
-addLine("=== DEEP SEARCH IN DATABASE ===", Y)
-
-if db then
-    local keywords = {"knife", "gun", "weapon", "sword", "pistol", "revolver", 
-                      "shotgun", "smg", "rifle", "blaster", "ginger", "scope",
-                      "skin", "crate", "box", "drop", "reward"}
-    
-    local found = {}
-    for _, d in db:GetDescendants() do
-        local nameLower = d.Name:lower()
+        local kStr = tostring(k):lower()
+        local vStr = ""
+        if type(v) == "string" then vStr = v:lower() end
+        
         for _, kw in keywords do
-            if nameLower:find(kw) then
-                if not found[d] then
-                    addLine("  🎯 " .. d.Name .. " [" .. d.ClassName .. "] (match: " .. kw .. ")", O)
-                    found[d] = true
-                    
-                    -- Если это ModuleScript, попробуем require
-                    if d:IsA("ModuleScript") then
-                        local data = safeRequire(d)
-                        if data and type(data) == "table" then
-                            dumpTable(data, "    ", 1, 3, 20)
+            if kStr:find(kw) or vStr:find(kw) then
+                addLine("🎯 " .. path .. "." .. tostring(k) .. " [" .. type(v) .. "]", O)
+                if type(v) == "table" then
+                    for k2, v2 in pairs(v) do
+                        local val = ""
+                        if type(v2) ~= "table" then
+                            val = tostring(v2):sub(1, 50)
+                        else
+                            val = "[table]"
                         end
+                        addLine("    " .. tostring(k2) .. " = " .. val, W)
                     end
+                else
+                    addLine("    = " .. tostring(v):sub(1, 60), W)
                 end
                 break
             end
         end
-    end
-    
-    if next(found) == nil then
-        addLine("  nothing matched keywords", R)
-    end
-end
-
--- ========== 4. ИЩЕМ ВСЕ TOOL / MESH / ASSET ==========
-addLine("", nil)
-addLine("=== TOOL & MESH SEARCH ===", Y)
-
-local toolFound = 0
-local meshFound = 0
-
--- В RS
-for _, d in rs:GetDescendants() do
-    if d:IsA("Tool") then
-        addLine("  RS TOOL: " .. d.Name, G)
-        toolFound = toolFound + 1
-    end
-    if d:IsA("MeshPart") or d:IsA("SpecialMesh") or d:IsA("FileMesh") then
-        local meshId = ""
-        pcall(function()
-            if d.MeshId then meshId = d.MeshId end
-            if d.TextureId then meshId = meshId .. " tex:" .. d.TextureId end
-        end)
-        addLine("  RS MESH: " .. d.Name .. " -> " .. meshId:sub(1, 60), C)
-        meshFound = meshFound + 1
+        
+        if type(v) == "table" and depth < maxDepth then
+            searchTable(v, path .. "." .. tostring(k), depth + 1, maxDepth, keywords)
+        end
     end
 end
 
--- В Workspace
-for _, d in game:GetService("Workspace"):GetDescendants() do
-    if d:IsA("Tool") then
-        addLine("  WS TOOL: " .. d.Name .. " [" .. d.Parent.Name .. "]", G)
-        toolFound = toolFound + 1
-    end
-end
+-- ========== REQUIRE ВСЕ МОДУЛИ И ИСКАТЬ ОРУЖИЕ ==========
+addLine("=== SCANNING ALL DATABASE MODULES ===", Y)
 
-if toolFound == 0 then addLine("  no tools found anywhere", R) end
-if meshFound == 0 then addLine("  no meshes in RS", R) end
+local db = rs:FindFirstChild("Database")
+local keywords = {"knife", "gun", "weapon", "scope", "ginger", "sword",
+                  "pistol", "revolver", "shotgun", "blaster", "knife",
+                  "meshid", "mesh", "texture", "asset"}
 
--- ========== 5. SHARED TABLE / REMOTES ==========
-addLine("", nil)
-addLine("=== REMOTES & SHARED ===", Y)
-
-for _, d in rs:GetDescendants() do
-    if d:IsA("RemoteEvent") or d:IsA("RemoteFunction") or d:IsA("BindableEvent") or d:IsA("BindableFunction") then
-        addLine("  " .. d.ClassName .. ": " .. d:GetFullName(), C)
-    end
-    if d:IsA("ValueBase") then
-        local val = "?"
-        pcall(function() val = tostring(d.Value):sub(1, 40) end)
-        addLine("  " .. d.ClassName .. ": " .. d.Name .. " = " .. val, O)
-    end
-end
-
--- ========== 6. PLAYER STATS ==========
-addLine("", nil)
-addLine("=== PLAYER LEADERSTATS ===", Y)
-
-local ls = player:FindFirstChild("leaderstats")
-if ls then
-    for _, stat in ls:GetChildren() do
-        addLine("  " .. stat.Name .. " = " .. tostring(stat.Value), G)
-    end
-else
-    addLine("  no leaderstats", R)
-end
-
--- Ищем данные игрока в Database если есть
-addLine("", nil)
-addLine("=== PLAYER IN DATABASE? ===", Y)
 if db then
-    for _, child in db:GetChildren() do
-        if child:IsA("ModuleScript") then
-            local data = safeRequire(child)
-            if type(data) == "table" then
-                for k, v in pairs(data) do
-                    local kStr = tostring(k):lower()
-                    if kStr:find(player.Name:lower()) or kStr:find(player.UserId) then
-                        addLine("  FOUND player in " .. child.Name .. " key=" .. tostring(k), G)
-                        if type(v) == "table" then
-                            dumpTable(v, "    ", 1, 3, 30)
-                        end
-                    end
+    for _, mod in db:GetChildren() do
+        if mod:IsA("ModuleScript") then
+            addLine("", nil)
+            addLine("📦 " .. mod.Name, Y)
+            
+            local data, err = safeRequire(mod)
+            if data and type(data) == "table" then
+                local keyCount = 0
+                for _ in pairs(data) do keyCount = keyCount + 1 end
+                addLine("  keys: " .. keyCount, C)
+                
+                -- Список всех ключей верхнего уровня
+                local keyList = ""
+                local kc = 0
+                for k in pairs(data) do
+                    keyList = keyList .. tostring(k) .. ", "
+                    kc = kc + 1
+                    if kc > 30 then keyList = keyList .. "..." break end
                 end
+                addLine("  [" .. keyList .. "]", C)
+                
+                -- Ищем оружие по ключевым словам
+                searchTable(data, mod.Name, 1, 5, keywords)
+                
+            elseif data then
+                addLine("  type: " .. type(data), C)
+            else
+                addLine("  ERR: " .. tostring(err):sub(1, 60), R)
             end
         end
     end
