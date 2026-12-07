@@ -1,98 +1,11 @@
--- 🎄 GINGERSCOPE SPAWNER v1
--- Пробуем заспавнить Gingerscope визуально
+-- 🎄 GINGERSCOPE SPAWNER v2
+-- Полный скрипт - копируй ЦЕЛИКОМ
+
 local player = game.Players.LocalPlayer
 local ws = game:GetService("Workspace")
 local rs = game:GetService("ReplicatedStorage")
 
--- Данные Gingerscope из Sync.Item
-local GINGERSCOPE_ID = 15666459505
-local GINGERSCOPE_TEXTURE = nil -- пока не знаем
-
--- ========== Ищем базовый Gun Tool ==========
-local baseGun = nil
-for _, d in ws:GetDescendants() do
-    if d:IsA("Tool") then
-        local attrs = d:GetAttributes()
-        if attrs.IsGun then
-            baseGun = d
-            break
-        end
-    end
-end
-
-if not baseGun then
-    -- Ищем по Handle
-    for _, d in ws:GetDescendants() do
-        if d:IsA("Tool") then
-            local h = d:FindFirstChild("Handle")
-            if h then
-                local attrs = d:GetAttributes()
-                if attrs.IsGun or attrs.ItemType == "Gun" then
-                    baseGun = d
-                    break
-                end
-            end
-        end
-    end
-end
-
-if not baseGun then
-    player:Print("❌ No gun tool found! Need gun on map.")
-    return
-end
-
-player:Print("✅ Found base gun: " .. baseGun.Name)
-
--- ========== Склоняем и применяем ==========
-local newGun = baseGun:Clone()
-newGun.Name = "Gingerscope_Visual"
-newGun.Parent = player:WaitForChild("Backpack")
-
--- Ждём пока появится в backpack
-task.wait(0.2)
-
--- Меняем Handle
-local handle = newGun:FindFirstChild("Handle")
-if handle then
-    player:Print("Handle type: " .. handle.ClassName)
-    
-    if handle:IsA("Part") then
-        -- Part + SpecialMesh вариант
-        local mesh = handle:FindFirstChildOfClass("SpecialMesh")
-        if mesh then
-            mesh.MeshId = "http://www.roblox.com/asset/?id=" .. GINGERSCOPE_ID
-            mesh.TextureId = "http://www.roblox.com/asset/?id=" .. GINGERSCOPE_ID
-            player:Print("✅ Applied to SpecialMesh!")
-        end
-    elseif handle:IsA("MeshPart") then
-        -- MeshPart вариант  
-        handle.MeshId = "rbxassetid://" .. GINGERSCOPE_ID
-        if GINGERSCOPE_TEXTURE then
-            handle.TextureID = "rbxassetid://" .. GINGERSCOPE_TEXTURE
-        end
-        player:Print("✅ Applied to MeshPart!")
-    end
-end
-
--- Обновляем attributes
-newGun:SetAttribute("ItemID", "Gingerscope")
-newGun:SetAttribute("ItemName", "Gingerscope")
-newGun:SetAttribute("Rarity", "Ancient")
-newGun:SetAttribute("ItemType", "Gun")
-newGun:SetAttribute("IsGun", true)
-newGun:SetAttribute("IsWeapon", true)
-newGun:SetAttribute("DisplayName", "Gingerscope")
-
--- ========== Экипируем ==========
-task.wait(0.3)
-
-local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-if humanoid then
-    humanoid:EquipTool(newGun)
-    player:Print("✅ EQUIPPED Gingerscope!")
-end
-
--- ========== GUI статус ==========
+-- GUI для вывода логов
 local old = game.CoreGui:FindFirstChild("FinderGUI")
 if old then old:Destroy() end
 
@@ -104,7 +17,7 @@ local frame = Instance.new("Frame")
 frame.Parent = gui
 frame.BackgroundColor3 = Color3.fromRGB(15, 15, 25)
 frame.Position = UDim2.new(0.05, 0, 0.05, 0)
-frame.Size = UDim2.new(0, 300, 0, 100)
+frame.Size = UDim2.new(0, 400, 0, 550)
 frame.Active = true
 frame.Draggable = true
 frame.BorderSizePixel = 0
@@ -115,38 +28,161 @@ corner.Parent = frame
 
 local title = Instance.new("TextLabel")
 title.Parent = frame
-title.Size = UDim2.new(1, 0, 0, 25)
+title.Size = UDim2.new(1, 0, 0, 30)
 title.BackgroundTransparency = 1
 title.TextColor3 = Color3.fromRGB(255, 200, 0)
-title.TextSize = 13
+title.TextSize = 14
 title.Font = Enum.Font.GothamBold
-title.Text = "🎄 Gingerscope Spawner"
+title.Text = "🎄 Gingerscope Spawner v2"
 
-local status = Instance.new("TextLabel")
-status.Parent = frame
-status.Position = UDim2.new(0, 10, 0, 28)
-status.Size = UDim2.new(1, -20, 0, 60)
-status.BackgroundTransparency = 1
-status.TextColor3 = Color3.new(1, 1, 1)
-status.TextSize = 10
-status.Font = Enum.Font.Code
-status.TextXAlignment = Enum.TextXAlignment.Left
-status.Text = "Base: " .. baseGun.Name .. "\nMeshId: " .. GINGERSCOPE_ID .. "\nStatus: Spawned!"
+local scroll = Instance.new("ScrollingFrame")
+scroll.Parent = frame
+scroll.Position = UDim2.new(0.03, 0, 0, 32)
+scroll.Size = UDim2.new(0.94, 0, 1, -38)
+scroll.BackgroundTransparency = 1
+scroll.BorderSizePixel = 0
+scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+scroll.ScrollBarThickness = 4
 
-local closeBtn = Instance.new("TextButton")
-closeBtn.Parent = frame
-closeBtn.Position = UDim2.new(1, -22, 0, 2)
-closeBtn.Size = UDim2.new(0, 20, 0, 20)
-closeBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
-closeBtn.TextColor3 = Color3.new(1, 1, 1)
-closeBtn.TextSize = 12
-closeBtn.Text = "X"
-closeBtn.BorderSizePixel = 0
-closeBtn.MouseButton1Click:Connect(function()
-    gui:Destroy()
-end)
+local layout = Instance.new("UIListLayout")
+layout.Parent = scroll
+layout.SortOrder = Enum.SortOrder.LayoutOrder
+layout.Padding = UDim.new(0, 2)
+
+local count = 0
+local function log(text, color)
+    local label = Instance.new("TextLabel")
+    label.Parent = scroll
+    label.Size = UDim2.new(1, 0, 0, 16)
+    label.BackgroundTransparency = 1
+    label.TextColor3 = color or Color3.new(1,1,1)
+    label.TextSize = 10
+    label.Font = Enum.Font.Code
+    label.Text = text
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.LayoutOrder = count
+    count = count + 1
+end
+
+local Y = Color3.fromRGB(255, 200, 0)
+local C = Color3.fromRGB(0, 200, 255)
+local O = Color3.fromRGB(255, 180, 50)
+local R = Color3.fromRGB(255, 80, 80)
+local G = Color3.fromRGB(100, 255, 100)
+
+-- ========== ШАГ 1: Ищем любой Tool ==========
+log("=== STEP 1: Finding base tool ===", Y)
+
+local baseTool = nil
+
+for _, d in ws:GetDescendants() do
+    if d:IsA("Tool") then
+        baseTool = d
+        break
+    end
+end
+
+if baseTool then
+    log("Found in workspace: " .. baseTool.Name, G)
+else
+    local bp = player:FindFirstChild("Backpack")
+    if bp then
+        for _, d in bp:GetChildren() do
+            if d:IsA("Tool") then
+                baseTool = d
+                break
+            end
+        end
+    end
+end
+
+if baseTool then
+    log("Base tool: " .. baseTool.Name, G)
+    log("Parent: " .. baseTool.Parent.Name, C)
+else
+    log("NO TOOL IN WORKSPACE/BACKPACK!", R)
+    log("Searching ReplicatedStorage...", O)
+
+    for _, d in rs:GetDescendants() do
+        if d:IsA("Tool") then
+            baseTool = d
+            log("Found in RS: " .. d.Name, G)
+            break
+        end
+    end
+end
+
+if not baseTool then
+    log("❌ NO BASE TOOL ANYWHERE!", R)
+    return
+end
+
+-- ========== ШАГ 2: Клонируем и применяем ==========
+log("", nil)
+log("=== STEP 2: Clone & apply skin ===", Y)
+
+local ok, err = pcall(function()
+    local newGun = baseTool:Clone()
+    newGun.Name = "Gingerscope"
+    newGun.Parent = player:WaitForChild("Backpack")
+    log("Cloned to Backpack ✓", G)
+
+    local handle = newGun:FindFirstChild("Handle")
+    if not handle then
+        log("No Handle found!", R)
+        return
+    end
+
+    log("Handle type: " .. handle.ClassName, C)
+
+    -- Вариант A: Part + SpecialMesh
+    if handle:IsA("Part") then
+        local mesh = handle:FindFirstChildOfClass("SpecialMesh")
+        if mesh then
+            log("SpecialMesh found!", C)
+            log("Old MeshId: " .. tostring(mesh.MeshId), O)
+            log("Old TextureId: " .. tostring(mesh.TextureId), O)
+
+            mesh.MeshId = "http://www.roblox.com/asset/?id=15666459505"
+            mesh.TextureId = "http://www.roblox.com/asset/?id=15666459505"
+
+            log("New MeshId applied ✓", G)
+            log("New TextureId applied ✓", G)
+        else
+            log("No SpecialMesh in Part!", R)
+        end
+    end
+
+    -- Вариант B: MeshPart
+    if handle:IsA("MeshPart") then
+        log("MeshPart found!", C)
+        log("Old MeshId: " .. tostring(handle.MeshId), O)
+        log("Old TextureID: " .. tostring(handle.TextureID), O)
+
+        handle.MeshId = "rbxassetid://15666459505"
+        handle.TextureID = "rbxassetid://15666459505"
+
+        log("New MeshId applied ✓", G)
+        log("New TextureID applied ✓", G)
+    end
+
+    -- Обновляем attributes
+    newGun:SetAttribute("ItemID", "Gingerscope")
+    newGun:SetAttribute("ItemName", "Gingerscope")
+    newGun:SetAttribute("Rarity", "Ancient")
+    newGun:SetAttribute("ItemType", "Gun")
+    newGun:SetAttribute("IsGun", true)
+    newGun:SetAttribute("IsWeapon", true)
+    newGun:SetAttribute("DisplayName", "Gingerscope")
+    log("Attributes updated ✓", G)
+
+    -- ========== ШАГ 3: Экипируем ==========
+    log("", nil)
+    log("=== STEP 3: Equipping ===", Y)
+
     task.wait(0.3)
-    
+
     local char = player.Character
     if char then
         local humanoid = char:FindFirstChildOfClass("Humanoid")
@@ -165,7 +201,7 @@ if not ok then
     log("❌ ERROR: " .. tostring(err), R)
 end
 
--- ========== ШАГ 4: Проверяем что получилось ==========
+-- ========== ШАГ 4: Проверяем ==========
 log("", nil)
 log("=== STEP 4: Verify ===", Y)
 
