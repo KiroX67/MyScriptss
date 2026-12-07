@@ -1,10 +1,9 @@
--- 🔬 ITEM MODULE DECOMPILE + LOBBY SCAN
--- Декомпилируем ItemModule + ищем реальные текстуры в лобби
+-- 🎯 REAL ASSET ID TEST
+-- ItemID ≠ TextureId! Image URL содержит реальные asset IDs
 
 local player = game.Players.LocalPlayer
 local ws = game:GetService("Workspace")
 local rs = game:GetService("ReplicatedStorage")
-local httpService = game:GetService("HttpService")
 
 -- GUI
 local old = game.CoreGui:FindFirstChild("FinderGUI")
@@ -18,7 +17,7 @@ local frame = Instance.new("Frame")
 frame.Parent = gui
 frame.BackgroundColor3 = Color3.fromRGB(15, 15, 25)
 frame.Position = UDim2.new(0.05, 0, 0.05, 0)
-frame.Size = UDim2.new(0, 540, 0, 650)
+frame.Size = UDim2.new(0, 520, 0, 600)
 frame.Active = true
 frame.Draggable = true
 frame.BorderSizePixel = 0
@@ -34,12 +33,12 @@ title.BackgroundTransparency = 1
 title.TextColor3 = Color3.fromRGB(255, 200, 0)
 title.TextSize = 14
 title.Font = Enum.Font.GothamBold
-title.Text = "🔬 ItemModule + Lobby Scan"
+title.Text = "🎯 Real Asset ID Test"
 
 local scroll = Instance.new("ScrollingFrame")
 scroll.Parent = frame
 scroll.Position = UDim2.new(0.03, 0, 0, 32)
-scroll.Size = UDim2.new(0.94, 0, 1, -38)
+scroll.Size = UDim2.new(0.94, 0, 1, -80)
 scroll.BackgroundTransparency = 1
 scroll.BorderSizePixel = 0
 scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
@@ -52,7 +51,9 @@ layout.SortOrder = Enum.SortOrder.LayoutOrder
 layout.Padding = UDim.new(0, 2)
 
 local count = 0
+local textBuffer = ""
 local function log(text, color)
+    textBuffer = textBuffer .. text .. "\n"
     local label = Instance.new("TextLabel")
     label.Parent = scroll
     label.Size = UDim2.new(1, 0, 0, 16)
@@ -66,34 +67,402 @@ local function log(text, color)
     count = count + 1
 end
 
-local function logMulti(text, color)
-    for line in (text .. "\n"):gmatch("([^\n]*)\n?") do
-        if #line > 0 then
-            log("  " .. line, color)
-        end
-    end
-end
-
 local Y = Color3.fromRGB(255, 200, 0)
 local C = Color3.fromRGB(0, 200, 255)
 local O = Color3.fromRGB(255, 180, 50)
 local R = Color3.fromRGB(255, 80, 80)
 local G = Color3.fromRGB(100, 255, 100)
-local W = Color3.fromRGB(255, 255, 255)
 
--- ========== COPY SYSTEM ==========
-local textBuffer = ""
-
-local rawLog = log
-log = function(text, color)
-    textBuffer = textBuffer .. text .. "\n"
-    rawLog(text, color)
+local function extractAssetId(imageStr)
+    if not imageStr then return nil end
+    local id = imageStr:match("asset/%?id=(%d+)")
+    if not id then id = imageStr:match("assetId=(%d+)") end
+    if not id then id = imageStr:match("rbxassetid://(%d+)") end
+    if not id then id = imageStr:match("rbxthumb://.*id=(%d+)") end
+    return id
 end
 
--- Уменьшаем scroll чтобы освободить место внизу
-scroll.Size = UDim2.new(0.94, 0, 1, -80)
+-- ========== 1: Parse Image URLs ==========
+log("=== 1: Parse Image URLs ===", Y)
 
--- Кнопка Copy All
+local ok1, err1 = pcall(function()
+    local sync = require(rs.Database.Sync)
+    
+    local gs = nil
+    for name, data in pairs(sync.Item) do
+        if name:lower():find("gingerscope") and not name:lower():find("bronze") and not name:lower():find("gold") then
+            gs = data
+            log("Key: " .. name, C)
+            break
+        end
+    end
+    
+    if gs then
+        log("Gingerscope:", G)
+        log("  ItemID: " .. tostring(gs.ItemID), C)
+        log("  Image: " .. tostring(gs.Image), C)
+        log("  Extracted assetId: " .. tostring(extractAssetId(gs.Image)), G)
+    end
+    
+    log("", nil)
+    local dg = sync.Item["DefaultGun"]
+    if dg then
+        log("DefaultGun:", G)
+        log("  ItemID: " .. tostring(dg.ItemID), C)
+        log("  Image: " .. tostring(dg.Image), C)
+        log("  Extracted assetId: " .. tostring(extractAssetId(dg.Image)), G)
+        log("  Known TextureId: 91723031", O)
+        log("  Known MeshId: 79401392", O)
+    end
+    
+    log("", nil)
+    local dk = sync.Item["DefaultKnife"]
+    if dk then
+        log("DefaultKnife:", G)
+        log("  ItemID: " .. tostring(dk.ItemID), C)
+        log("  Image: " .. tostring(dk.Image), C)
+        log("  Extracted assetId: " .. tostring(extractAssetId(dk.Image)), G)
+        log("  Known TextureId: 121944805", O)
+        log("  Known MeshId: 121944778", O)
+    end
+end)
+if not ok1 then log("ERR: " .. tostring(err1), R) end
+
+-- ========== 2: ServerScriptService scan ==========
+log("", nil)
+log("=== 2: ServerScriptService scan ===", Y)
+
+local ok2, err2 = pcall(function()
+    local ss = game:GetService("ServerScriptService")
+    local scripts = {}
+    for _, d in ss:GetDescendants() do
+        local n = d.Name:lower()
+        if (n:find("weapon") or n:find("gun") or n:find("knife") or n:find("skin") or 
+            n:find("visual") or n:find("mesh") or n:find("texture") or n:find("spawn")) 
+           and (d:IsA("Script") or d:IsA("LocalScript")) then
+            table.insert(scripts, d)
+        end
+    end
+    
+    log("Found " .. #scripts .. " scripts in SSS:", C)
+    for i, s in scripts do
+        if i <= 20 then
+            log("  " .. s:GetFullName(), C)
+        end
+    end
+    
+    if type(getscriptbytecode) == "function" and type(decompile) == "function" then
+        for i, s in scripts do
+            if i > 5 then break end
+            log("", nil)
+            log(">>> " .. s.Name .. ":", G)
+            local ok, bytecode = pcall(getscriptbytecode, s)
+            if ok and bytecode then
+                local ok2, src = pcall(decompile, bytecode)
+                if ok2 and src then
+                    local lineNum = 0
+                    for line in src:gmatch("[^\r\n]+") do
+                        lineNum = lineNum + 1
+                        if lineNum <= 80 then
+                            local show = line
+                            if #show > 110 then show = show:sub(1,110).."..." end
+                            log("  " .. lineNum .. ": " .. show, C)
+                        end
+                    end
+                    if lineNum > 80 then
+                        log("  ... " .. (lineNum-80) .. " more", O)
+                    end
+                end
+            end
+        end
+    end
+end)
+if not ok2 then log("ERR: " .. tostring(err2), R) end
+
+-- ========== 3: PlayerScripts scan ==========
+log("", nil)
+log("=== 3: PlayerScripts scan ===", Y)
+
+local ok3, err3 = pcall(function()
+    local sps = player.PlayerScripts
+    local scripts = {}
+    for _, d in sps:GetDescendants() do
+        local n = d.Name:lower()
+        if (n:find("weapon") or n:find("gun") or n:find("knife") or n:find("skin") or 
+            n:find("visual") or n:find("mesh") or n:find("texture") or n:find("tool")) 
+           and (d:IsA("Script") or d:IsA("LocalScript")) then
+            table.insert(scripts, d)
+        end
+    end
+    
+    log("Found " .. #scripts .. " scripts in PlayerScripts:", C)
+    for i, s in scripts do
+        if i <= 20 then
+            log("  " .. s:GetFullName(), C)
+        end
+    end
+    
+    if type(getscriptbytecode) == "function" and type(decompile) == "function" then
+        for i, s in scripts do
+            if i > 5 then break end
+            log("", nil)
+            log(">>> " .. s.Name .. ":", G)
+            local ok, bytecode = pcall(getscriptbytecode, s)
+            if ok and bytecode then
+                local ok2, src = pcall(decompile, bytecode)
+                if ok2 and src then
+                    local lineNum = 0
+                    for line in src:gmatch("[^\r\n]+") do
+                        lineNum = lineNum + 1
+                        if lineNum <= 60 then
+                            local show = line
+                            if #show > 110 then show = show:sub(1,110).."..." end
+                            log("  " .. lineNum .. ": " .. show, C)
+                        end
+                    end
+                    if lineNum > 60 then
+                        log("  ... " .. (lineNum-60) .. " more", O)
+                    end
+                end
+            end
+        end
+    end
+end)
+if not ok3 then log("ERR: " .. tostring(err3), R) end
+
+-- ========== 4: SPAWN с asset ID из Image ==========
+log("", nil)
+log("=== 4: SPAWN Gingerscope ===", Y)
+
+local ok4, err4 = pcall(function()
+    local sync = require(rs.Database.Sync)
+    
+    local gs = nil
+    local gsKey = nil
+    for name, data in pairs(sync.Item) do
+        if name:lower():find("gingerscope") and not name:lower():find("bronze") and not name:lower():find("gold") then
+            gs = data
+            gsKey = name
+            break
+        end
+    end
+    
+    if not gs then
+        log("Gingerscope not found!", R)
+        return
+    end
+    
+    local realAssetId = extractAssetId(gs.Image)
+    log("Spawning: " .. gsKey, G)
+    log("  ItemID: " .. tostring(gs.ItemID), C)
+    log("  Real assetId: " .. tostring(realAssetId), G)
+    
+    -- Находим базовый tool
+    local baseTool = nil
+    local bp = player:FindFirstChild("Backpack")
+    if bp then
+        for _, d in bp:GetChildren() do
+            if d:IsA("Tool") then
+                baseTool = d
+                break
+            end
+        end
+    end
+    if not baseTool and player.Character then
+        for _, d in player.Character:GetChildren() do
+            if d:IsA("Tool") then
+                baseTool = d
+                break
+            end
+        end
+    end
+    if not baseTool then
+        for _, char in pairs(ws:GetChildren()) do
+            if char:IsA("Model") and char:FindFirstChild("Humanoid") then
+                local tool = char:FindFirstChildWhichIsA("Tool")
+                if tool then
+                    baseTool = tool
+                    break
+                end
+            end
+        end
+    end
+    
+    if not baseTool then
+        log("No base tool found!", R)
+        return
+    end
+    
+    log("Base tool: " .. baseTool.Name, C)
+    
+    -- Читаем текущий MeshId (базовый меш)
+    local handle = baseTool:FindFirstChild("Handle")
+    local mesh = handle and handle:FindFirstChildOfClass("SpecialMesh")
+    local baseMeshId = nil
+    if mesh then
+        baseMeshId = mesh.MeshId
+        log("Base MeshId: " .. tostring(baseMeshId), C)
+        log("Base TextureId: " .. tostring(mesh.TextureId), C)
+    end
+    
+    -- Клонируем
+    local newTool = baseTool:Clone()
+    newTool.Name = "Gingerscope"
+    
+    -- Ставим в Backpack
+    if not bp then
+        bp = Instance.new("Folder")
+        bp.Name = "Backpack"
+        bp.Parent = player
+    end
+    newTool.Parent = bp
+    
+    -- Меняем TextureId
+    local newHandle = newTool:FindFirstChild("Handle")
+    local newMesh = newHandle and newHandle:FindFirstChildOfClass("SpecialMesh")
+    
+    if newMesh then
+        local textureUrl = "http://www.roblox.com/asset/?id=" .. realAssetId
+        newMesh.TextureId = textureUrl
+        log("New TextureId: " .. textureUrl, G)
+        
+        -- MeshId оставляем базовый (или тоже ставим?)
+        -- Пробуем оба варианта:
+        -- Вариант A: только TextureId меняется
+        log("MeshId unchanged: " .. tostring(newMesh.MeshId), C)
+    else
+        log("No SpecialMesh on clone!", R)
+        -- Пробуем MeshPart
+        if newHandle and newHandle:IsA("MeshPart") then
+            newHandle.TextureID = realAssetId
+            log("MeshPart TextureID set: " .. realAssetId, G)
+        end
+    end
+    
+    -- Атрибуты
+    if realAssetId then
+        newTool:SetAttribute("ItemID", realAssetId)
+    end
+    newTool:SetAttribute("ItemType", "Gun")
+    newTool:SetAttribute("IsGun", true)
+    newTool:SetAttribute("IsWeapon", true)
+    newTool:SetAttribute("Rarity", "Ancient")
+    
+    log("Attributes set ✓", G)
+    
+    -- Экипируем
+    local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+    if humanoid then
+        task.wait(0.3)
+        humanoid:EquipTool(newTool)
+        task.wait(0.5)
+        log("Equipped! Check hands!", G)
+        
+        -- Verify
+        if player.Character:FindFirstChild("Gingerscope") then
+            local equipped = player.Character.Gingerscope
+            local eHandle = equipped:FindFirstChild("Handle")
+            local eMesh = eHandle and eHandle:FindFirstChildOfClass("SpecialMesh")
+            if eMesh then
+                log("Equipped MeshId: " .. tostring(eMesh.MeshId), C)
+                log("Equipped TextureId: " .. tostring(eMesh.TextureId), G)
+            end
+            log("✅ EQUIPPED!", G)
+        end
+    else
+        log("No Humanoid, tool in Backpack", O)
+    end
+end)
+if not ok4 then log("ERR: " .. tostring(err4), R) end
+
+-- ========== 5: Пробуем ещё - MeshId = assetId too ==========
+log("", nil)
+log("=== 5: Retry with MeshId=assetId ===", Y)
+
+local ok5, err5 = pcall(function()
+    local sync = require(rs.Database.Sync)
+    
+    local gs = nil
+    for name, data in pairs(sync.Item) do
+        if name:lower():find("gingerscope") and not name:lower():find("bronze") and not name:lower():find("gold") then
+            gs = data
+            break
+        end
+    end
+    
+    local realAssetId = extractAssetId(gs.Image)
+    
+    -- Находим наш клон
+    local bp = player:FindFirstChild("Backpack")
+    local tool = nil
+    if bp then
+        tool = bp:FindFirstChild("Gingerscope")
+    end
+    if not tool and player.Character then
+        tool = player.Character:FindFirstChild("Gingerscope")
+    end
+    
+    if not tool then
+        log("Gingerscope tool not found for retry", R)
+        return
+    end
+    
+    -- Пробуем второй клон с MeshId = assetId
+    local baseTool = nil
+    if bp then
+        for _, d in bp:GetChildren() do
+            if d:IsA("Tool") and d.Name ~= "Gingerscope" then
+                baseTool = d
+                break
+            end
+        end
+    end
+    
+    if not baseTool then
+        log("No base tool for clone #2", R)
+        return
+    end
+    
+    local tool2 = baseTool:Clone()
+    tool2.Name = "Gingerscope2"
+    tool2.Parent = bp
+    
+    local h2 = tool2:FindFirstChild("Handle")
+    local m2 = h2 and h2:FindFirstChildOfClass("SpecialMesh")
+    
+    if m2 then
+        local assetUrl = "http://www.roblox.com/asset/?id=" .. realAssetId
+        m2.MeshId = assetUrl
+        m2.TextureId = assetUrl
+        log("Gingerscope2: MeshId+TextureId = " .. assetUrl, G)
+    end
+    
+    tool2:SetAttribute("ItemType", "Gun")
+    tool2:SetAttribute("IsGun", true)
+    tool2:SetAttribute("IsWeapon", true)
+    tool2:SetAttribute("Rarity", "Ancient")
+    
+    -- Экипируем
+    local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+    if humanoid then
+        task.wait(0.3)
+        humanoid:EquipTool(tool2)
+        task.wait(0.5)
+        log("Gingerscope2 equipped!", G)
+    end
+    
+    log("", nil)
+    log("Check: Gingerscope vs Gingerscope2", O)
+    log("  1 = only TextureId changed", C)
+    log("  2 = MeshId + TextureId both changed", C)
+end)
+if not ok5 then log("ERR: " .. tostring(err5), R) end
+
+-- ========== ГОТОВО ==========
+log("", nil)
+log("=== DONE! Lines: " .. count .. " ===", Y)
+
+-- Кнопки Copy/Save
 local copyBtn = Instance.new("TextButton")
 copyBtn.Parent = frame
 copyBtn.Position = UDim2.new(0.02, 0, 1, -40)
@@ -110,7 +479,6 @@ local copyCorner = Instance.new("UICorner")
 copyCorner.CornerRadius = UDim.new(0, 6)
 copyCorner.Parent = copyBtn
 
--- Кнопка Save File
 local saveBtn = Instance.new("TextButton")
 saveBtn.Parent = frame
 saveBtn.Position = UDim2.new(0.33, 0, 1, -40)
@@ -127,7 +495,6 @@ local saveCorner = Instance.new("UICorner")
 saveCorner.CornerRadius = UDim.new(0, 6)
 saveCorner.Parent = saveBtn
 
--- Статус
 local copyStatus = Instance.new("TextLabel")
 copyStatus.Parent = frame
 copyStatus.Position = UDim2.new(0.64, 0, 1, -40)
@@ -140,7 +507,6 @@ copyStatus.Text = ""
 copyStatus.TextXAlignment = Enum.TextXAlignment.Left
 copyStatus.ZIndex = 10
 
--- Copy
 copyBtn.MouseButton1Click:Connect(function()
     pcall(function()
         if setclipboard then
@@ -153,7 +519,6 @@ copyBtn.MouseButton1Click:Connect(function()
     task.delay(3, function() copyStatus.Text = "" end)
 end)
 
--- Save
 saveBtn.MouseButton1Click:Connect(function()
     pcall(function()
         if writefile then
@@ -166,438 +531,7 @@ saveBtn.MouseButton1Click:Connect(function()
     task.delay(3, function() copyStatus.Text = "" end)
 end)
 
-
--- ========== 1: Декомпилируем ItemModule ==========
-log("=== 1: ItemModule decompile ===", Y)
-
-local ok1, err1 = pcall(function()
-    local itemModule = rs:FindFirstChild("Modules") and rs.Modules:FindFirstChild("ItemModule")
-    if not itemModule then
-        log("ItemModule not found in RS.Modules", R)
-        return
-    end
-    
-    log("Found: " .. itemModule:GetFullName(), G)
-    
-    local decompiled = nil
-    
-    -- Пробуем декомпилятор
-    if type(getscriptbytecode) == "function" then
-        local ok, bytecode = pcall(getscriptbytecode, itemModule)
-        if ok and bytecode then
-            log("Bytecode: " .. #bytecode .. " bytes", C)
-            if type(decompile) == "function" then
-                local ok2, src = pcall(decompile, bytecode)
-                if ok2 and src then
-                    decompiled = src
-                    log("Decompiled! (" .. #src .. " chars)", G)
-                end
-            end
-        end
-    end
-    
-    -- Пробуем другие декомпиляторы
-    if not decompiled then
-        local funcs = {"decompile", "get_decompiled_script", "GetDecompiledScript"}
-        for _, fname in funcs do
-            if type(_G[fname]) == "function" then
-                local ok, src = pcall(_G[fname], itemModule)
-                if ok and src and #src > 10 then
-                    decompiled = src
-                    log("Decompiled via " .. fname .. "! (" .. #src .. " chars)", G)
-                    break
-                end
-            end
-        end
-    end
-    
-    if decompiled then
-        -- Ищем ключевые слова: texture, mesh, asset, visual, skin
-        log("", nil)
-        log(">>> Searching for texture/mesh keywords:", O)
-        local lineNum = 0
-        local keywords = {"texture", "mesh", "asset", "visual", "skin", "handle", 
-                          "MeshId", "TextureId", "MeshPart", "SpecialMesh", "file", "FileMesh"}
-        for line in decompiled:gmatch("[^\r\n]+") do
-            lineNum = lineNum + 1
-            local lineLower = line:lower()
-            for _, kw in keywords do
-                if lineLower:find(kw:lower()) then
-                    local show = line
-                    if #show > 110 then show = show:sub(1,110).."..." end
-                    log("  L" .. lineNum .. ": " .. show, G)
-                    break
-                end
-            end
-        end
-        
-        log("", nil)
-        log(">>> Full source (" .. lineNum .. " lines):", C)
-        lineNum = 0
-        for line in decompiled:gmatch("[^\r\n]+") do
-            lineNum = lineNum + 1
-            if lineNum <= 300 then
-                local show = line
-                if #show > 110 then show = show:sub(1,110).."..." end
-                log("  " .. lineNum .. ": " .. show, C)
-            end
-        end
-        if lineNum > 300 then
-            log("  ... (" .. (lineNum - 300) .. " more lines)", O)
-        end
-    else
-        log("❌ No decompiler for ItemModule", R)
-        -- Показываем require результат
-        log("Trying require(ItemModule):", O)
-        local ok, mod = pcall(require, itemModule)
-        if ok and mod then
-            log("Module type: " .. type(mod), C)
-            if type(mod) == "table" then
-                for k, v in pairs(mod) do
-                    log("  " .. tostring(k) .. " = " .. type(v) .. " [" .. tostring(v):sub(1,60) .. "]", C)
-                end
-            end
-        end
-    end
-end)
-if not ok1 then log("ERR: " .. tostring(err1), R) end
-
--- ========== 2: Декомпилируем Database module ==========
-log("", nil)
-log("=== 2: Database module decompile ===", Y)
-
-local ok2, err2 = pcall(function()
-    local dbModule = rs.Modules:FindFirstChild("Database")
-    if not dbModule then
-        log("Database module not found", R)
-        return
-    end
-    
-    log("Found: " .. dbModule:GetFullName(), G)
-    
-    local decompiled = nil
-    if type(getscriptbytecode) == "function" and type(decompile) == "function" then
-        local ok, bytecode = pcall(getscriptbytecode, dbModule)
-        if ok and bytecode then
-            local ok2, src = pcall(decompile, bytecode)
-            if ok2 and src then
-                decompiled = src
-                log("Decompiled! (" .. #src .. " chars)", G)
-            end
-        end
-    end
-    
-    if not decompiled then
-        local funcs = {"decompile", "get_decompiled_script"}
-        for _, fname in funcs do
-            if type(_G[fname]) == "function" then
-                local ok, src = pcall(_G[fname], dbModule)
-                if ok and src and #src > 10 then
-                    decompiled = src
-                    break
-                end
-            end
-        end
-    end
-    
-    if decompiled then
-        log(">>> Searching keywords:", O)
-        local lineNum = 0
-        local keywords = {"texture", "mesh", "asset", "visual", "skin", "MeshId", "TextureId", "ItemID", "SpecialMesh"}
-        for line in decompiled:gmatch("[^\r\n]+") do
-            lineNum = lineNum + 1
-            local lineLower = line:lower()
-            for _, kw in keywords do
-                if lineLower:find(kw:lower()) then
-                    local show = line
-                    if #show > 110 then show = show:sub(1,110).."..." end
-                    log("  L" .. lineNum .. ": " .. show, G)
-                    break
-                end
-            end
-        end
-        
-        log("", nil)
-        log(">>> Full source:", C)
-        lineNum = 0
-        for line in decompiled:gmatch("[^\r\n]+") do
-            lineNum = lineNum + 1
-            if lineNum <= 200 then
-                local show = line
-                if #show > 110 then show = show:sub(1,110).."..." end
-                log("  " .. lineNum .. ": " .. show, C)
-            end
-        end
-    else
-        log("❌ No decompile available", R)
-    end
-end)
-if not ok2 then log("ERR: " .. tostring(err2), R) end
-
--- ========== 3: Скан лобби - ищем реальные Tool у игроков ==========
-log("", nil)
-log("=== 3: Lobby weapon scan ===", Y)
-
-local ok3, err3 = pcall(function()
-    local toolCount = 0
-    local meshData = {}
-    
-    for _, char in pairs(ws:GetChildren()) do
-        if char:IsA("Model") and char:FindFirstChild("Humanoid") then
-            local tool = char:FindFirstChildWhichIsA("Tool")
-            if tool then
-                toolCount = toolCount + 1
-                local handle = tool:FindFirstChild("Handle")
-                local mesh = handle and handle:FindFirstChildOfClass("SpecialMesh")
-                local attrs = tool:GetAttributes()
-                
-                local info = {
-                    name = tool.Name,
-                    owner = char.Name,
-                    itemType = attrs.ItemType or "?",
-                    itemID = attrs.ItemID or "?",
-                    rarity = attrs.Rarity or "?",
-                    meshId = mesh and mesh.MeshId or "no mesh",
-                    textureId = mesh and mesh.TextureId or "no texture",
-                    meshType = mesh and tostring(mesh.MeshType) or "?",
-                    scale = mesh and tostring(mesh.Scale) or "?"
-                }
-                
-                log(toolCount .. ". " .. info.name .. " [" .. info.itemType .. "] (" .. info.owner .. ")", O)
-                log("   ItemID attr: " .. tostring(info.itemID), C)
-                log("   MeshId: " .. tostring(info.meshId), C)
-                log("   TextureId: " .. tostring(info.textureId), C)
-                log("   MeshType: " .. info.meshType .. " Scale: " .. info.scale, C)
-                
-                -- Проверяем все children Handle
-                if handle then
-                    for _, child in handle:GetChildren() do
-                        if child:IsA("SpecialMesh") or child:IsA("MeshPart") then
-                            log("   Handle child: " .. child.ClassName .. " = " .. child:GetFullName(), G)
-                        end
-                    end
-                end
-                log("", nil)
-            end
-        end
-    end
-    
-    -- Также Backpack всех игроков
-    for _, p in pairs(game.Players:GetPlayers()) do
-        if p:FindFirstChild("Backpack") then
-            for _, tool in p.Backpack:GetChildren() do
-                if tool:IsA("Tool") then
-                    local attrs = tool:GetAttributes()
-                    if attrs.IsWeapon or attrs.ItemType then
-                        toolCount = toolCount + 1
-                        local handle = tool:FindFirstChild("Handle")
-                        local mesh = handle and handle:FindFirstChildOfClass("SpecialMesh")
-                        
-                        log("BP " .. toolCount .. ". " .. tool.Name .. " [" .. tostring(attrs.ItemType or "?") .. "] (" .. p.Name .. ")", O)
-                        log("   ItemID attr: " .. tostring(attrs.ItemID or "?"), C)
-                        log("   MeshId: " .. tostring(mesh and mesh.MeshId or "no mesh"), C)
-                        log("   TextureId: " .. tostring(mesh and mesh.TextureId or "no texture"), C)
-                        log("", nil)
-                    end
-                end
-            end
-        end
-    end
-    
-    log("Total tools found: " .. toolCount, G)
-end)
-if not ok3 then log("ERR: " .. tostring(err3), R) end
-
--- ========== 4: Sync.Item - ищем Gingerscope + все поля ==========
-log("", nil)
-log("=== 4: Gingerscope full dump ===", Y)
-
-local ok4, err4 = pcall(function()
-    local sync = require(rs.Database.Sync)
-    
-    -- Gingerscope
-    local gs = sync.Item["Gingerscope_G_2023"] or sync.Item["Gingerscope"]
-    if not gs then
-        -- Ищем по части имени
-        for name, data in pairs(sync.Item) do
-            if name:find("Gingerscope") or name:find("Gingersco") then
-                gs = data
-                log("Found as key: " .. name, G)
-                break
-            end
-        end
-    end
-    
-    if gs then
-        log("Gingerscope entry:", G)
-        for k, v in pairs(gs) do
-            local vStr = tostring(v)
-            if type(v) == "table" then
-                vStr = "table {"
-                for tk, tv in pairs(v) do
-                    vStr = vStr .. tk .. "=" .. tostring(tv) .. ", "
-                end
-                vStr = vStr .. "}"
-            end
-            if #vStr > 120 then vStr = vStr:sub(1,120).."..." end
-            log("  " .. k .. " = " .. vStr, C)
-        end
-    else
-        log("Gingerscope NOT FOUND in Sync.Item!", R)
-        -- Показываем все ключи с "ginger"
-        for name, _ in pairs(sync.Item) do
-            if name:lower():find("ginger") then
-                log("  Key: " .. name, O)
-            end
-        end
-    end
-    
-    -- Также DefaultGun и DefaultKnife для сравнения
-    log("", nil)
-    log("DefaultGun entry:", O)
-    for name, data in pairs(sync.Item) do
-        if name:lower():find("defaultgun") or name:lower():find("default_gun") then
-            log("  Key: " .. name, C)
-            for k, v in pairs(data) do
-                local vStr = tostring(v)
-                if #vStr > 100 then vStr = vStr:sub(1,100).."..." end
-                log("    " .. k .. " = " .. vStr, C)
-            end
-            break
-        end
-    end
-    
-    log("", nil)
-    log("DefaultKnife entry:", O)
-    for name, data in pairs(sync.Item) do
-        if name:lower():find("defaultknife") or name:lower():find("default_knife") then
-            log("  Key: " .. name, C)
-            for k, v in pairs(data) do
-                local vStr = tostring(v)
-                if #vStr > 100 then vStr = vStr:sub(1,100).."..." end
-                log("    " .. k .. " = " .. vStr, C)
-            end
-            break
-        end
-    end
-end)
-if not ok4 then log("ERR: " .. tostring(err4), R) end
-
--- ========== 5: Ищем WeaponVisuals / SkinResolver модули ==========
-log("", nil)
-log("=== 5: Weapon visual modules ===", Y)
-
-local ok5, err5 = pcall(function()
-    -- Ищем в StartPlayer и StarterPlayerScripts
-    local sps = rs:FindFirstChild("StartPlayer") or rs:FindFirstChild("Scripts")
-    
-    -- Ищем все LocalScript/Script с "visual" или "skin" или "gun" в имени
-    local visualScripts = {}
-    for _, d in rs:GetDescendants() do
-        local n = d.Name:lower()
-        if (n:find("visual") or n:find("skin") or n:find("gun") or n:find("weapon") or n:find("knife")) 
-           and (d:IsA("Script") or d:IsA("LocalScript") or d:IsA("ModuleScript")) then
-            table.insert(visualScripts, d)
-        end
-    end
-    
-    log("Found " .. #visualScripts .. " visual/skin/gun scripts:", C)
-    for i, s in visualScripts do
-        if i <= 30 then
-            log("  " .. s:GetFullName() .. " [" .. s.ClassName .. "]", C)
-        end
-    end
-    
-    -- Декомпилируем каждый (до 5)
-    if type(getscriptbytecode) == "function" and type(decompile) == "function" then
-        log("", nil)
-        log(">>> Decompiling first 5:", O)
-        for i = 1, math.min(5, #visualScripts) do
-            local s = visualScripts[i]
-            log("", nil)
-            log("  [" .. i .. "] " .. s.Name .. ":", G)
-            local ok, bytecode = pcall(getscriptbytecode, s)
-            if ok and bytecode then
-                local ok2, src = pcall(decompile, bytecode)
-                if ok2 and src then
-                    local lineNum = 0
-                    for line in src:gmatch("[^\r\n]+") do
-                        lineNum = lineNum + 1
-                        if lineNum <= 50 then
-                            local show = line
-                            if #show > 110 then show = show:sub(1,110).."..." end
-                            log("    " .. lineNum .. ": " .. show, C)
-                        end
-                    end
-                    log("    Total: " .. lineNum .. " lines", G)
-                else
-                    log("    decompile failed", R)
-                end
-            end
-        end
-    end
-end)
-if not ok5 then log("ERR: " .. tostring(err5), R) end
-
--- ========== 6: Проверяем Tool у Gingerscope в Sync.Weapons ==========
-log("", nil)
-log("=== 6: Sync.Weapons (if exists) ===", Y)
-
-local ok6, err6 = pcall(function()
-    local sync = require(rs.Database.Sync)
-    
-    if sync.Weapons then
-        log("Sync.Weapons exists! Keys:", C)
-        local wCount = 0
-        for name, data in pairs(sync.Weapons) do
-            wCount = wCount + 1
-            if wCount <= 5 then
-                log("  " .. name .. ":", G)
-                if type(data) == "table" then
-                    for k, v in pairs(data) do
-                        local vStr = tostring(v)
-                        if #vStr > 100 then vStr = vStr:sub(1,100).."..." end
-                        log("    " .. k .. " = " .. vStr, C)
-                    end
-                else
-                    log("    value: " .. tostring(data), C)
-                end
-            end
-        end
-        log("  Total: " .. wCount .. " weapons", G)
-        
-        -- Ищем Gingerscope
-        for name, data in pairs(sync.Weapons) do
-            if name:lower():find("ginger") then
-                log("", nil)
-                log("  >>> Gingerscope in Weapons: " .. name, G)
-                if type(data) == "table" then
-                    for k, v in pairs(data) do
-                        local vStr = tostring(v)
-                        if type(v) == "table" then
-                            vStr = "table {"
-                            for tk, tv in pairs(v) do
-                                vStr = vStr .. tk .. "=" .. tostring(tv) .. ", "
-                            end
-                            vStr = vStr .. "}"
-                        end
-                        if #vStr > 120 then vStr = vStr:sub(1,120).."..." end
-                        log("      " .. k .. " = " .. vStr, C)
-                    end
-                end
-            end
-        end
-    else
-        log("No sync.Weapons", O)
-    end
-end)
-if not ok6 then log("ERR: " .. tostring(err6), R) end
-
--- ========== ГОТОВО ==========
-log("", nil)
-log("=== DONE! Lines: " .. count .. " ===", Y)
-
--- Кнопка закрыть
+-- Close
 local closeBtn = Instance.new("TextButton")
 closeBtn.Parent = frame
 closeBtn.Position = UDim2.new(1, -25, 0, 3)
